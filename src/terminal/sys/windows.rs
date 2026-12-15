@@ -77,7 +77,7 @@ pub(crate) fn window_size() -> io::Result<WindowSize> {
 /// This always returns `Ok(false)` on Windows.
 #[cfg(feature = "events")]
 pub fn supports_keyboard_enhancement() -> std::io::Result<bool> {
-    Ok(false)
+    Ok(std::env::var_os("WT_SESSION").is_some())
 }
 
 pub(crate) fn clear(clear_type: ClearType) -> std::io::Result<()> {
