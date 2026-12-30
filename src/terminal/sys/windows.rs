@@ -58,11 +58,16 @@ pub(crate) fn disable_raw_mode() -> std::io::Result<()> {
 
 pub(crate) fn size() -> io::Result<(u16, u16)> {
     let terminal_size = ScreenBuffer::current()?.info()?.terminal_size();
-    // windows starts counting at 0, unix at 1, add one to replicated unix behaviour.
     Ok((
-        (terminal_size.width + 1) as u16,
-        (terminal_size.height + 1) as u16,
+        console_dimension(terminal_size.width),
+        console_dimension(terminal_size.height),
     ))
+}
+
+/// Converts a zero-based console dimension to the one-based value crossterm reports.
+/// Windows can report a negative size when the console window height is zero.
+pub(crate) fn console_dimension(value: i16) -> u16 {
+    (i32::from(value) + 1).max(0) as u16
 }
 
 pub(crate) fn window_size() -> io::Result<WindowSize> {
@@ -89,16 +94,13 @@ pub(crate) fn clear(clear_type: ClearType) -> std::io::Result<()> {
     let current_attribute = csbi.attributes();
 
     match clear_type {
-        ClearType::All => {
-            clear_entire_screen(buffer_size, current_attribute)?;
-        }
+        //TODO: make purge flush the entire screen buffer not just the visible window.
+        ClearType::All | ClearType::Purge => clear_entire_screen(buffer_size, current_attribute)?,
         ClearType::FromCursorDown => clear_after_cursor(pos, buffer_size, current_attribute)?,
         ClearType::FromCursorUp => clear_before_cursor(pos, buffer_size, current_attribute)?,
         ClearType::CurrentLine => clear_current_line(pos, buffer_size, current_attribute)?,
         ClearType::UntilNewLine => clear_until_line(pos, buffer_size, current_attribute)?,
-        _ => {
-            clear_entire_screen(buffer_size, current_attribute)?;
-        } //TODO: make purge flush the entire screen buffer not just the visible window.
+        ClearType::FromLineStart => clear_from_line_start(pos, current_attribute)?,
     };
     Ok(())
 }
@@ -344,6 +346,16 @@ fn clear_until_line(
     Ok(())
 }
 
+fn clear_from_line_start(location: Coord, current_attribute: u16) -> std::io::Result<()> {
+    // location where to start clearing
+    let start_location = Coord::new(0, location.y);
+
+    // include the cell under the cursor
+    let cells_to_write = location.x as u32 + 1;
+
+    clear_winapi(start_location, cells_to_write, current_attribute)
+}
+
 fn clear_winapi(
     start_location: Coord,
     cells_to_write: u32,
@@ -373,12 +385,21 @@ mod tests {
     use winapi::um::wincon::GetConsoleTitleW;
 
     use super::{
-        NOT_RAW_MODE_MASK, scroll_down, scroll_up, set_size, set_window_title, size,
-        temp_screen_buffer,
+        NOT_RAW_MODE_MASK, console_dimension, scroll_down, scroll_up, set_size, set_window_title,
+        size, temp_screen_buffer,
     };
     use crate::terminal::sys::windows_mode::{compute_disable_raw_mode, compute_enable_raw_mode};
 
     const ENABLE_VIRTUAL_TERMINAL_INPUT: u32 = 0x0200;
+
+    #[test]
+    fn negative_console_dimensions_clamp_to_zero() {
+        assert_eq!(console_dimension(-2), 0);
+        assert_eq!(console_dimension(-1), 0);
+        assert_eq!(console_dimension(0), 1);
+        assert_eq!(console_dimension(79), 80);
+        assert_eq!(console_dimension(i16::MAX), 32768);
+    }
 
     #[test]
     #[serial]

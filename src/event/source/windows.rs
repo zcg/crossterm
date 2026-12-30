@@ -18,6 +18,7 @@ use crate::event::{
     sys::parse::{Parser, decode_utf16_char},
     timeout::PollTimeout,
 };
+use crate::terminal::sys::console_dimension;
 
 pub(crate) struct WindowsEventSource {
     console: Console,
@@ -189,10 +190,10 @@ impl EventSource for WindowsEventSource {
                             }
                             InputRecord::WindowBufferSizeEvent(record) => {
                                 self.alt_numpad_pending = None;
-                                // windows starts counting at 0, unix at 1, add one to replicate unix behaviour.
+                                // windows starts counting at 0, unix at 1; clamp a negative zero-height report.
                                 self.parser.push_event(InternalEvent::Event(Event::Resize(
-                                    (record.size.x as i32 + 1) as u16,
-                                    (record.size.y as i32 + 1) as u16,
+                                    console_dimension(record.size.x),
+                                    console_dimension(record.size.y),
                                 )));
                             }
                             InputRecord::FocusEvent(record) => {

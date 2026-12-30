@@ -8,7 +8,7 @@ pub(crate) use self::unix::{
     disable_raw_mode, enable_raw_mode, is_raw_mode_enabled, size, window_size,
 };
 #[cfg(all(windows, feature = "events"))]
-pub(crate) use self::windows::is_raw_mode_from_console_mode;
+pub(crate) use self::windows::{console_dimension, is_raw_mode_from_console_mode};
 #[cfg(windows)]
 #[cfg(feature = "events")]
 pub use self::windows::supports_keyboard_enhancement;
@@ -29,4 +29,4 @@ pub(crate) mod windows_mode;
 #[cfg(unix)]
 pub mod file_descriptor;
 #[cfg(unix)]
-mod unix;
+pub(crate) mod unix;
